@@ -88,9 +88,10 @@ const swipe = (el, dir, close) => {
     const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
     const v = dir === 'down' ? dy : dir === 'left' ? -dx : dx, side = dir === 'down' ? Math.abs(dx) : Math.abs(dy);
     if (!on) { if (v > 8 && v > side && (dir !== 'down' || el.scrollTop <= 0)) { on = true; el.style.transition = 'none'; } else return; }
+    if (e.cancelable) e.preventDefault();   // niente rimbalzo né scorrimento nativo mentre trascini la scheda
     d = Math.max(0, v);
     el.style.transform = dir === 'down' ? `translateY(${d}px)` : `translateX(${dir === 'left' ? -d : d}px)`;
-  }, { passive: true });
+  }, { passive: false });
   const end = () => { if (!on) return; on = false; el.style.transition = ''; el.style.transform = ''; if (d > 90) close(); };
   el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
 };
@@ -132,6 +133,7 @@ export function mountShell(app, user, { applyTheme, getTheme, logout }) {
     : `<b>Installa Mezza</b><p class="sub">Si apre come un’app a sé, anche dal computer, e puoi ricevere le notifiche.</p>
        <div class="acts"><button class="btn primary" data-a="instgo">Installa</button><button class="btn" data-a="instok">Non ora</button></div>`;
   const showInstall = force => { const el = $('#install'); if (!el || !canInstall()) return; if (!force && localStorage.getItem('mezza-install-off')) return; el.innerHTML = installHTML(); el.hidden = false; };
+  const isDesk = () => matchMedia('(min-width: 1000px)').matches;   // versione per computer
   let openSw = null;   // riga con il pulsante Elimina scoperto
   let sset = null;   // saldo di una singola spesa: { c: contatto, rem: centesimi ancora da saldare }
   const C = () => data?.contacts || [], bal = id => data?.bal[id] || 0, cname = id => C().find(c => c.id === id)?.name || '?';
@@ -384,6 +386,7 @@ export function mountShell(app, user, { applyTheme, getTheme, logout }) {
   };
   const dockSummary = () => {   // soglia fissa in pixel: stesso comportamento su ogni schermo, nessuna modifica di layout durante lo scorrimento
     const mb = $('#minibar'), pg = $('#page'); if (!mb) return;
+    if (isDesk()) { mb.classList.remove('show'); pg.classList.remove('docked'); return; }
     if (tab !== 'home' || !data) { mb.classList.remove('show'); pg.classList.remove('docked'); return; }
     const on = mb.classList.contains('show'), h = $('#hero'), ms = mb.querySelector('.msum');
     if (!on && scrollY > 48) { if (h && ms) morph(h.getBoundingClientRect(), ms.getBoundingClientRect(), '28px', '18px'); mb.classList.add('show'); pg.classList.add('docked'); }
@@ -394,7 +397,7 @@ export function mountShell(app, user, { applyTheme, getTheme, logout }) {
   let dockY = 0, touching = false, snapT = 0;
   const fitHome = () => {
     const pg = $('#page'), hf = pg.querySelector('.hf'), mb = $('#minibar'), tp = document.querySelector('.top');
-    if (tab !== 'home' || !hf || !mb || !tp) { pg.style.minHeight = ''; dockY = 0; return; }
+    if (isDesk() || tab !== 'home' || !hf || !mb || !tp) { pg.style.minHeight = ''; dockY = 0; return; }
     document.documentElement.style.setProperty('--mini-h', mb.offsetHeight + 'px');
     dockY = Math.max(0, Math.round(hf.getBoundingClientRect().top + scrollY - tp.offsetHeight - mb.offsetHeight));
     pg.style.minHeight = (innerHeight + dockY) + 'px';
@@ -412,10 +415,12 @@ export function mountShell(app, user, { applyTheme, getTheme, logout }) {
   let raf = 0; window.onscroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(dockSummary); clearTimeout(snapT); snapT = setTimeout(snapHome, 160); };
   const paint = () => {
     $('#page').innerHTML = pages[tab]();
-    $('#dock').innerHTML = TABS.map(([k, l, i]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${i}${l}</button>`).join('');
+    $('#dock').innerHTML = TABS.map(([k, l, i]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${i}${l}</button>`).join('')
+      + `<button class="side-only side-bell" data-a="notif">${I.bell}Notifiche<span class="dot s" id="dot2" hidden></span></button>`
+      + `<button class="side-only side-me" data-a="menu" aria-label="Menu"><span class="avatar">${esc(name[0].toUpperCase())}</span><span class="side-who"><b>${esc(name)}</b><i>${esc(user.email)}</i></span></button>`;
     $('#drawer').innerHTML = drawer(); $('#drawer').classList.remove('small'); $('#minibar').innerHTML = miniHTML(); $('#sheet').innerHTML = sheet();
     $('#person').innerHTML = pk && data ? personHTML() : gk && data ? groupHTML() : ''; $('#person').classList.toggle('open', !!(pk || gk));
-    $('#dot').hidden = !data?.notifs.some(n => !n.read_at); if (data) setBadge(); showOff(); fitHome(); dockSummary();
+    $('#dot').hidden = $('#dot2').hidden = !data?.notifs.some(n => !n.read_at); if (data) setBadge(); showOff(); fitHome(); dockSummary();
   };
   // Apre la pagina collegata a una notifica (usata dal tocco in app e dal tocco sulla notifica push)
   const openNotif = nid => {
@@ -458,7 +463,7 @@ export function mountShell(app, user, { applyTheme, getTheme, logout }) {
     if (op && op.parentElement.scrollLeft > 20) { op.parentElement.scrollTo({ left: 0, behavior: 'smooth' }); return; }
     const t = e.target.closest('[data-a],[data-tab],[data-theme-set],[data-person],[data-flt],[data-cflt],[data-hper],[data-psub],[data-item],[data-nid],[data-group]'), d = t?.dataset;
     if (!t) return;
-    if (d.tab) { tab = d.tab; q = ''; flt = 'all'; cflt = 'all'; paint(); scrollTo(0, 0); const p = $('#page'); p.classList.remove('rise'); void p.offsetWidth; p.classList.add('rise'); }
+    if (d.tab) { tab = d.tab; q = ''; flt = 'all'; cflt = 'all'; if (isDesk()) { pk = null; gk = null; } paint(); scrollTo(0, 0); const p = $('#page'); p.classList.remove('rise'); void p.offsetWidth; p.classList.add('rise'); }
     else if (d.themeSet) { applyTheme(d.themeSet); applyAccent(); paint(); }
     else if (d.person) { pk = d.person; psub = 'due'; paint(); }
     else if (d.flt) { flt = d.flt; paint(); }
