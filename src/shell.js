@@ -145,6 +145,7 @@ export function mountShell(app, user, { applyTheme, getTheme, logout }) {
     <button class="star ${c.favorite ? 'on' : ''}" data-a="fav" data-id="${c.id}" aria-label="Preferito">${I.star}</button></div>`;
   const consRow = c => `<div class="row tap" data-person="${c.id}">${av(c.id, c.name)}<span class="grow"><b>${esc(c.name)}</b><br>
     <span class="sub">${bal(c.id) > 0 ? 'ti deve' : bal(c.id) < 0 ? 'devi dare' : 'tutto saldato'}</span></span>${sg(bal(c.id))}</div>`;
+  const railPeople = () => { const l = C().filter(c => bal(c.id)).sort((a, b) => Math.abs(bal(b.id)) - Math.abs(bal(a.id))); return `<h2>Saldi per persona</h2>` + (l.length ? `<div class="card">${l.map(consRow).join('')}</div>` : '<p class="empty">Nessun saldo aperto.</p>'); };
   const group = (h, arr, fn) => arr.length ? `<h2>${h}</h2><div class="card">${arr.map(fn).join('')}</div>` : '';
 
   const listHTML = () => {
@@ -169,8 +170,8 @@ export function mountShell(app, user, { applyTheme, getTheme, logout }) {
     ${x.delta ? `<b class="${x.delta > 0 ? 'pos' : 'neg'}">${x.delta > 0 ? '+' : '−'}${eur(Math.abs(x.delta))}</b>` : '<span class="sub">Non coinvolto</span>'}</div>`;
   const pages = {
     home: () => failed ? '<p class="empty">Impossibile caricare i dati. Controlla di aver eseguito gli script SQL.</p>' : !data ? '<p class="empty">Caricamento…</p>'
-      : `${invitesHTML()}<section class="hero" id="hero"><div><span>Ti devono</span><strong>${eur(data.owed)}</strong></div><div><span>Devi dare</span><strong>${eur(data.owe)}</strong></div>
-        <p class="net">Saldo netto <b>${data.owed - data.owe < 0 ? '−' : ''}${eur(Math.abs(data.owed - data.owe))}</b></p></section>
+      : `${invitesHTML()}<aside class="rail"><section class="hero" id="hero"><div><span>Ti devono</span><strong>${eur(data.owed)}</strong></div><div><span>Devi dare</span><strong>${eur(data.owe)}</strong></div>
+        <p class="net">Saldo netto <b>${data.owed - data.owe < 0 ? '−' : ''}${eur(Math.abs(data.owed - data.owe))}</b></p></section><div class="rail-people">${railPeople()}</div></aside>
         <div class="acts" id="homeacts"><button class="btn primary" data-a="newx">${I.plus}Nuova spesa</button></div><h2>Spese</h2><div class="hf"><label class="search">${I.search}<input id="hq" placeholder="Cerca spesa o persona" value="${esc(hq)}" autocomplete="off"></label>${seg('hper', hper, [['all', 'Tutte'], ['7', '7 giorni'], ['month', 'Questo mese'], ['prev', 'Mese scorso']])}</div><div id="hlist">${homeList()}</div>`,
     contacts: () => '<div class="tools">' + searchBar(`${'contacts' in navigator && 'ContactsManager' in window ? `<button class="btn sq" data-a="pick" aria-label="Dalla rubrica">${I.book}</button>` : ''}<button class="btn primary sq" data-a="${flt === 'groups' ? 'addg' : 'addc'}" aria-label="Nuovo">${I.plus}</button>`)
       + seg('flt', flt, [['all', 'Tutti'], ['tel', 'Telefono'], ['mail', 'Email'], ['groups', 'Gruppi']]) + '</div>' + `<div id="list">${listHTML()}</div>`,
